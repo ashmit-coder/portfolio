@@ -1,8 +1,14 @@
-# React + Vite
+# ashmit jagtap — portfolio
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A single, minimal page built with React + Vite. No CSS framework, no web fonts, no images — just a trail-themed white page.
 
-Currently, two official plugins are available:
+```
+npm install
+npm run dev      # local dev server
+npm run build    # production build in dist/
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Editing
+
+- **Content** — all text and links live in `src/data.js`.
+- **Styles** — `src/index.css` (colors are the CSS variables at the top).
