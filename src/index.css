@@ -18,6 +18,10 @@
 
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; overflow-x: clip; }
 
+/* Decorations (contours, margin flash) poke past the column on purpose.
+   Clip them here: html-level clipping is ignored by some mobile browsers. */
+.site { overflow-x: hidden; overflow-x: clip; }
+
 /* Desktop: everything (type, spacing, column width) scales up 12.5%. */
 @media (min-width: 900px) {
   html { font-size: 112.5%; }
