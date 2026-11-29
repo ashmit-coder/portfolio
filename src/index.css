@@ -173,8 +173,11 @@ h1, h2, h3, p, ul, blockquote { margin: 0; }
   z-index: 50;
   cursor: pointer;
   will-change: transform;
+  transform-origin: 50% 100%; /* tilt and scale from the paws */
   -webkit-tap-highlight-color: transparent;
+  animation: dog-in 0.6s 2.2s both; /* appear once the trail has drawn */
 }
+@keyframes dog-in { from { opacity: 0; } to { opacity: 1; } }
 .dog-roll { position: relative; transform-origin: 50% 60%; }
 
 /* the drawing */
@@ -465,4 +468,5 @@ cite { font-style: normal; margin-left: 0.4rem; }
   * { transition: none !important; }
   .elev-line { animation: none; stroke-dashoffset: 0; }
   .elev-area { animation: none; opacity: 1; }
+  .dog, .dog * { animation: none !important; }
 }

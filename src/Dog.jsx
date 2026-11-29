@@ -1,27 +1,33 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { PROFILE_POINTS, PROFILE_VIEW } from "./trailPath";
 
 /*
-  A small vector dog with a life cycle:
+  A small vector dog with a life cycle (desktop only):
 
-    nap ──(first mouse move)──► chase ──(mouth reaches cursor)──► bite ──► carry
-     ▲                                                                       │
-     │                                     (any user input: move/click/key/scroll)
-     │                                                                       ▼
-    rest ◄──(arrives at a random spot)── leave ◄──────────── woof + drop cursor
-     │
-     └──(click the dog)──► chase
+    nap (on the trail) ──(first mouse move)──► chase ──(mouth reaches cursor)──► bite ──► carry
+      ▲                                                                                      │
+      │                                         (any input: move / click / key / scroll)     │
+      │                                                                                      ▼
+    rest ◄──(arrives at a spot off the text)── leave ◄─────────────── woof + drop the bone
+      │
+      └──(click the dog)──► chase
+
+  Resting spots are only ever the empty side margins or the intro's trail
+  line, so it never sits on top of text. Double-click: roll over.
 
   Browsers can't move the real pointer, so while carrying, the real cursor
-  is hidden and a drawn one rides in the dog's mouth.
+  is hidden and a drawn bone rides in the dog's mouth.
 
   Poses are CSS classes on the root; JS only moves it and swaps classes.
 */
 
-const W = 72; // rendered size (viewBox is 82 × 58)
+const W = 72; // drawn size (viewBox is 82 × 58)
 const H = 51;
+const S = 0.85; // rendered scale
 const MOUTH = { x: (75 / 82) * W, y: (29 / 58) * H }; // in the dog's box, facing right
-const BONE = { w: 26, h: 15 }; // the carried bone's rendered size
-const SPEED = 300; // px/s while chasing
+const FOOT = (4 / 58) * H * S; // gap under the paws inside the drawing
+const BONE = { w: 26, h: 15 }; // the carried bone's drawn size
+const SPEED = 300; // px/s chasing / heading to a spot
 const CARRY_SPEED = 230;
 const ROLL_MS = 1500;
 const SIT_BEFORE_NAP = 2500;
@@ -88,7 +94,44 @@ function FakeCursor({ innerRef }) {
   );
 }
 
+
+// Where the trail is on screen at trail position u (0..PROFILE_VIEW.w).
+function trailAt(u) {
+  const el = document.querySelector(".elevation");
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  const pts = PROFILE_POINTS;
+  let i = pts.findIndex((p) => p[0] >= u);
+  if (i <= 0) i = 1;
+  const [x0, y0] = pts[i - 1];
+  const [x1, y1] = pts[i];
+  const t = (u - x0) / (x1 - x0);
+  const sx = r.width / PROFILE_VIEW.w;
+  const sy = r.height / PROFILE_VIEW.h;
+  const slope = (Math.atan2((y1 - y0) * sy, (x1 - x0) * sx) * 180) / Math.PI;
+  return {
+    x: r.left + u * sx,
+    y: r.top + (y0 + t * (y1 - y0)) * sy,
+    slope: Math.max(-18, Math.min(18, slope * 0.8)),
+    pxPerUnit: sx,
+  };
+}
+
+// Desktop only: no dog on touch screens or narrow windows.
+const DESKTOP = "(hover: hover) and (pointer: fine) and (min-width: 700px)";
+const subscribe = (cb) => {
+  const mq = window.matchMedia(DESKTOP);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+const isDesktop = () => window.matchMedia(DESKTOP).matches;
+
 export default function Dog() {
+  const desktop = useSyncExternalStore(subscribe, isDesktop, () => false);
+  return desktop ? <RoamingDog /> : null;
+}
+
+function RoamingDog() {
   const rootRef = useRef(null);
   const rollRef = useRef(null);
   const svgRef = useRef(null);
@@ -103,28 +146,32 @@ export default function Dog() {
     const fake = cursorRef.current;
     const html = document.documentElement;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const dogW = W * S;
 
-    let x = window.innerWidth - 70; // bottom-centre of the dog, viewport coords
-    let y = window.innerHeight - 14;
-    let face = -1;
     let mode = "nap";
-    let modeT = performance.now();
-    let cursor = null; // last known pointer position
-    let pointerKind = "mouse";
+    let spot = { u: rand(60, PROFILE_VIEW.w - 60) }; // where it rests: { u } on the trail, or { x, y }
+    let restT = 0;
+    let x = 0; // bottom-centre of the dog, viewport coords
+    let y = 0;
+    let tilt = 0;
+    let face = Math.random() < 0.5 ? 1 : -1;
+    let cursor = null;
     let waypoint = null;
     let pauseUntil = 0;
     let stuckMs = 0;
-    let moved = 0; // pointer travel since the bite
+    let moved = 0;
     let rollingUntil = 0;
     let pose = "";
     let raf = 0;
     let prev = performance.now();
     let barkTimer = 0;
     let clickTimer = 0;
+    let biteT = 0; // when it grabbed the cursor
+    let chaseT = 0; // when the chase began
 
     const setMode = (m) => {
       mode = m;
-      modeT = performance.now();
       const holding = m === "bite" || m === "carry";
       root.classList.toggle("carrying", holding);
       html.classList.toggle("dog-has-cursor", holding);
@@ -137,14 +184,45 @@ export default function Dog() {
       pose = p;
     };
 
+    // Anywhere on screen, for running around with the bone (it's moving, not resting).
     const randomSpot = () => ({
-      x: W / 2 + 24 + Math.random() * (window.innerWidth - W - 48),
-      y: H + 70 + Math.random() * Math.max(0, window.innerHeight - H - 90),
+      x: rand(dogW / 2 + 24, html.clientWidth - dogW / 2 - 24),
+      y: rand(H + 70, Math.max(H + 71, window.innerHeight - 20)),
     });
 
-    const mouthAt = () => ({
-      x: x - W / 2 + (face > 0 ? MOUTH.x : W - MOUTH.x),
-      y: y - H + MOUTH.y,
+    // A place to rest that never covers text: an empty side margin, or the trail.
+    const restSpot = () => {
+      const page = document.querySelector(".page");
+      const r = page.getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(page).paddingLeft) || 0;
+      const leftRoom = r.left + pad; // margin left of the text column
+      const rightRoom = html.clientWidth - (r.right - pad);
+      const need = dogW + 40;
+      const sides = [];
+      if (leftRoom >= need) sides.push("left");
+      if (rightRoom >= need) sides.push("right");
+      const e = document.querySelector(".elevation").getBoundingClientRect();
+      const trailOnScreen = e.bottom > 0 && e.top < window.innerHeight;
+      if (sides.length && (!trailOnScreen || Math.random() < 0.7)) {
+        const side = sides[Math.floor(Math.random() * sides.length)];
+        const sx = side === "left"
+          ? rand(dogW / 2 + 16, leftRoom - dogW / 2 - 20)
+          : rand(r.right - pad + dogW / 2 + 20, html.clientWidth - dogW / 2 - 16);
+        return { x: sx, y: rand(H * S + 90, window.innerHeight - 14) };
+      }
+      return { u: rand(40, PROFILE_VIEW.w - 40) };
+    };
+
+    // Screen position of a spot (trail spots move with the page as you scroll).
+    const spotPos = (sp) => {
+      if (sp.u == null) return { x: sp.x, y: sp.y, tilt: 0 };
+      const p = trailAt(sp.u);
+      return p && { x: p.x, y: p.y + FOOT, tilt: p.slope };
+    };
+
+    const mouthOffset = () => ({
+      x: face * (MOUTH.x - W / 2) * S,
+      y: -(H - MOUTH.y) * S,
     });
 
     // Step toward (tx, ty); returns true once there.
@@ -160,10 +238,15 @@ export default function Dog() {
       return false;
     };
 
+    const clampToScreen = () => {
+      x = Math.min(Math.max(x, dogW / 2 + 4), html.clientWidth - dogW / 2 - 4);
+      y = Math.min(Math.max(y, H * S + 4), window.innerHeight - 6);
+    };
+
     const place = () => {
-      root.style.transform = `translate(${Math.round(x - W / 2)}px, ${Math.round(y - H)}px)`;
+      root.style.transform =
+        `translate(${Math.round(x - W / 2)}px, ${Math.round(y - H)}px) rotate(${tilt.toFixed(1)}deg) scale(${S})`;
       svg.style.transform = `scaleX(${face})`;
-      // bone centred in the mouth, tilted slightly
       fake.style.left = `${(face > 0 ? MOUTH.x - 2 : W - MOUTH.x + 2) - BONE.w / 2}px`;
       fake.style.top = `${MOUTH.y - BONE.h / 2 + 1}px`;
       fake.style.transform = `rotate(${face > 0 ? 12 : -12}deg)`;
@@ -176,48 +259,53 @@ export default function Dog() {
       const py = y;
       let moving = false;
 
-      if (now >= rollingUntil) {
-        if (mode === "chase" && cursor) {
-          if (Math.abs(cursor.x - x) > 14) face = cursor.x > x ? 1 : -1;
-          const tx = cursor.x - face * (MOUTH.x - W / 2);
-          const ty = cursor.y + (H - MOUTH.y);
-          moving = !goTo(tx, ty, SPEED, dt, false);
-        } else if (mode === "carry") {
-          if (!waypoint) waypoint = randomSpot();
-          if (goTo(waypoint.x, waypoint.y, CARRY_SPEED, dt)) {
-            if (!pauseUntil) pauseUntil = now + 500; // stop and shake it
-            if (now > pauseUntil) { waypoint = randomSpot(); pauseUntil = 0; }
-          } else moving = true;
-        } else if (mode === "leave") {
-          if (goTo(waypoint.x, waypoint.y, SPEED, dt)) setMode("rest");
-          else moving = true;
-        } else if (mode === "bite" && now - modeT > 260) {
-          waypoint = null;
-          pauseUntil = 0;
-          setMode("carry");
+      if (mode === "nap" || mode === "rest") {
+        const p = spotPos(spot);
+        if (p) { x = p.x; y = p.y; tilt = p.tilt; }
+      } else if (mode === "leave") {
+        tilt = 0;
+        const p = spotPos(spot);
+        if (!p || goTo(p.x, p.y, SPEED, dt)) { setMode("rest"); restT = now; }
+        else moving = true;
+      } else {
+        tilt = 0;
+        if (now >= rollingUntil) {
+          if (mode === "chase" && cursor) {
+            if (Math.abs(cursor.x - x) > 14) face = cursor.x > x ? 1 : -1;
+            const m = mouthOffset();
+            moving = !goTo(cursor.x - m.x, cursor.y - m.y, SPEED, dt, false);
+          } else if (mode === "carry") {
+            if (!waypoint) waypoint = randomSpot();
+            if (goTo(waypoint.x, waypoint.y, CARRY_SPEED, dt)) {
+              if (!pauseUntil) pauseUntil = now + 500; // stop and shake it
+              if (now > pauseUntil) { waypoint = randomSpot(); pauseUntil = 0; }
+            } else moving = true;
+          } else if (mode === "bite" && now - biteT > 260) {
+            waypoint = null;
+            pauseUntil = 0;
+            setMode("carry");
+          }
         }
-      }
+        clampToScreen();
 
-      x = Math.min(Math.max(x, W / 2 + 4), window.innerWidth - W / 2 - 4);
-      y = Math.min(Math.max(y, H + 4), window.innerHeight - 6);
-
-      // Chasing: bite when the mouth reaches the cursor (or we're pinned at an edge near it).
-      if (mode === "chase" && cursor && pointerKind === "mouse") {
-        const m = mouthAt();
-        const gap = Math.hypot(m.x - cursor.x, m.y - cursor.y);
-        stuckMs = moving && Math.hypot(x - px, y - py) < 0.3 ? stuckMs + dt * 1000 : 0;
-        const ready = now - modeT > 1000; // a moment's head start after waking
-        if (ready && (gap < 16 || (stuckMs > 250 && gap < 90))) {
-          stuckMs = 0;
-          moved = 0;
-          setMode("bite");
+        // Chasing: bite when the mouth reaches the cursor (or we're pinned at an edge near it).
+        if (mode === "chase" && cursor && now - chaseT > 1000) {
+          const m = mouthOffset();
+          const gap = Math.hypot(x + m.x - cursor.x, y + m.y - cursor.y);
+          stuckMs = moving && Math.hypot(x - px, y - py) < 0.3 ? stuckMs + dt * 1000 : 0;
+          if (gap < 14 || (stuckMs > 250 && gap < 90)) {
+            stuckMs = 0;
+            moved = 0;
+            biteT = now;
+            setMode("bite");
+          }
         }
       }
 
       if (now < rollingUntil) setPose("belly-up");
       else if (moving) setPose("run");
       else if (mode === "carry") setPose("shake");
-      else if (mode === "nap" || (mode === "rest" && now - modeT > SIT_BEFORE_NAP)) setPose("asleep");
+      else if (mode === "nap" || (mode === "rest" && now - restT > SIT_BEFORE_NAP)) setPose("asleep");
       else setPose("idle");
 
       place();
@@ -242,10 +330,15 @@ export default function Dog() {
       }
     };
 
-    // User fought back: drop the cursor, woof, wander off and sit.
+    const startChase = () => {
+      chaseT = performance.now();
+      setMode("chase");
+    };
+
+    // User fought back: drop the bone, woof, go rest somewhere off the text.
     const release = () => {
       if (mode !== "carry" && mode !== "bite") return;
-      waypoint = randomSpot();
+      spot = restSpot();
       setMode("leave");
       woof();
     };
@@ -254,12 +347,8 @@ export default function Dog() {
       const now = performance.now();
       if (now < rollingUntil || mode === "carry" || mode === "bite") return;
       rollingUntil = now + ROLL_MS;
-      if (mode === "rest") modeT = now + ROLL_MS; // stay sitting a bit after
-      if (reduce) {
-        setPose("belly-up");
-        setTimeout(() => setPose("asleep"), ROLL_MS);
-        return;
-      }
+      if (mode === "rest") restT = now + ROLL_MS; // sit up for a bit afterwards
+      if (reduce) return;
       roller.animate(
         [
           { transform: "translateY(0) rotate(0deg)" },
@@ -273,14 +362,17 @@ export default function Dog() {
       );
     };
 
-    // On the dog: one click = woof (and wake it if resting), double click = roll over.
+    // On the dog: click = woof (and play again if resting); double click = roll over.
     const onDogClick = (e) => {
       clearTimeout(clickTimer);
       if (e.detail >= 2) return rollOver();
       clickTimer = setTimeout(() => {
         if (mode === "leave") return; // that click already freed the cursor
         woof();
-        if (!reduce && (mode === "rest" || mode === "nap")) setMode("chase");
+        if (!reduce && (mode === "rest" || mode === "nap")) {
+          cursor = { x: e.clientX, y: e.clientY };
+          startChase();
+        }
       }, 240);
     };
 
@@ -288,42 +380,26 @@ export default function Dog() {
 
     const onMove = (e) => {
       if (e.pointerType === "touch") return;
-      pointerKind = "mouse";
       const next = { x: e.clientX, y: e.clientY };
-      if (mode === "carry" && cursor && performance.now() - modeT > 400) {
+      if (mode === "carry" && cursor && performance.now() - biteT > 650) {
         moved += Math.hypot(next.x - cursor.x, next.y - cursor.y);
         if (moved > 40) release();
       }
       cursor = next;
-      if (mode === "nap") setMode("chase"); // first visit: wake on movement
+      if (mode === "nap" && !reduce) startChase(); // first visit: wake on movement
     };
 
-    const onDown = (e) => {
-      if (mode === "carry" || mode === "bite") return release();
-      if (e.pointerType === "touch" && !root.contains(e.target)) {
-        pointerKind = "touch";
-        cursor = { x: e.clientX, y: e.clientY };
-        if (mode === "nap") setMode("chase");
-      }
+    const onDown = () => {
+      if (mode === "carry" || mode === "bite") release();
     };
-
     const onOtherInput = () => release();
-    const onResize = () => place();
 
     root.addEventListener("click", onDogClick);
-    window.addEventListener("resize", onResize);
-
-    if (reduce) {
-      // Stays napping in its corner; still woofs and rolls when clicked.
-      setPose("asleep");
-      place();
-    } else {
-      window.addEventListener("pointermove", onMove, { passive: true });
-      window.addEventListener("pointerdown", onDown, { passive: true });
-      window.addEventListener("keydown", onOtherInput);
-      window.addEventListener("wheel", onOtherInput, { passive: true });
-      raf = requestAnimationFrame(tick);
-    }
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onDown, { passive: true });
+    window.addEventListener("keydown", onOtherInput);
+    window.addEventListener("wheel", onOtherInput, { passive: true });
+    raf = requestAnimationFrame(tick);
 
     return () => {
       cancelAnimationFrame(raf);
@@ -331,7 +407,6 @@ export default function Dog() {
       clearTimeout(clickTimer);
       html.classList.remove("dog-has-cursor");
       root.removeEventListener("click", onDogClick);
-      window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("keydown", onOtherInput);
