@@ -180,16 +180,6 @@ h1, h2, h3, p, ul, blockquote { margin: 0; }
 @keyframes dog-in { from { opacity: 0; } to { opacity: 1; } }
 .dog-roll { position: relative; transform-origin: 50% 60%; }
 
-/* walk: an easy trail gait */
-.dog.walk .dog-pose { animation: bob 0.5s ease-in-out infinite; }
-.dog.walk .leg-nb, .dog.walk .leg-ff { animation: step 0.5s ease-in-out infinite; }
-.dog.walk .leg-fb, .dog.walk .leg-nf { animation: step 0.5s ease-in-out -0.25s infinite; }
-.dog.walk .tail { animation: wag 0.6s ease-in-out infinite alternate; }
-@keyframes step {
-  0%, 100% { rotate: 16deg; }
-  50% { rotate: -16deg; }
-}
-
 /* the drawing */
 .dog-svg { display: block; overflow: visible; }
 .dog-svg * { transform-box: view-box; }

@@ -2,19 +2,18 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { PROFILE_POINTS, PROFILE_VIEW } from "./trailPath";
 
 /*
-  A small vector dog that lives on the elevation trail in the intro.
+  A small vector dog with a life cycle (desktop only):
 
-    trail: walks the ridge, pauses, wags, naps. Scrolls away with the intro,
-           so it never sits on top of what you're reading.
+    nap (on the trail) ──(first mouse move)──► chase ──(mouth reaches cursor)──► bite ──► carry
+      ▲                                                                                      │
+      │                                         (any input: move / click / key / scroll)     │
+      │                                                                                      ▼
+    rest ◄──(arrives at a spot off the text)── leave ◄─────────────── woof + drop the bone
+      │
+      └──(click the dog)──► chase
 
-    Click it (mouse only) to play:
-    trail ──(click)──► chase ──(mouth reaches cursor)──► bite ──► carry
-      ▲                                                             │
-      │                         (any input: move / click / key / scroll)
-      │                                                             ▼
-      └──────────(arrives back on the trail)── home ◄── woof + drop the bone
-
-    Double-click: roll over. Not shown at all on phones / touch screens.
+  Resting spots are only ever the empty side margins or the intro's trail
+  line, so it never sits on top of text. Double-click: roll over.
 
   Browsers can't move the real pointer, so while carrying, the real cursor
   is hidden and a drawn bone rides in the dog's mouth.
@@ -28,10 +27,10 @@ const S = 0.85; // rendered scale
 const MOUTH = { x: (75 / 82) * W, y: (29 / 58) * H }; // in the dog's box, facing right
 const FOOT = (4 / 58) * H * S; // gap under the paws inside the drawing
 const BONE = { w: 26, h: 15 }; // the carried bone's drawn size
-const SPEED = 300; // px/s chasing / heading home
+const SPEED = 300; // px/s chasing / heading to a spot
 const CARRY_SPEED = 230;
-const WALK = 34; // px/s strolling the trail
 const ROLL_MS = 1500;
+const SIT_BEFORE_NAP = 2500;
 
 function DogSvg() {
   return (
@@ -129,10 +128,10 @@ const isDesktop = () => window.matchMedia(DESKTOP).matches;
 
 export default function Dog() {
   const desktop = useSyncExternalStore(subscribe, isDesktop, () => false);
-  return desktop ? <TrailDog /> : null;
+  return desktop ? <RoamingDog /> : null;
 }
 
-function TrailDog() {
+function RoamingDog() {
   const rootRef = useRef(null);
   const rollRef = useRef(null);
   const svgRef = useRef(null);
@@ -148,20 +147,16 @@ function TrailDog() {
     const html = document.documentElement;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const rand = (a, b) => a + Math.random() * (b - a);
+    const dogW = W * S;
 
-    let mode = "trail";
-    let u = 40; // position along the trail
-    let uTarget = 40;
-    let trailState = "pause"; // walk | pause | nap
-    let trailUntil = performance.now() + 2600; // wait for the trail to draw in
-    let hovering = false;
-
+    let mode = "nap";
+    let spot = { u: rand(60, PROFILE_VIEW.w - 60) }; // where it rests: { u } on the trail, or { x, y }
+    let restT = 0;
     let x = 0; // bottom-centre of the dog, viewport coords
     let y = 0;
     let tilt = 0;
-    let face = 1;
+    let face = Math.random() < 0.5 ? 1 : -1;
     let cursor = null;
-    let pointerKind = "mouse";
     let waypoint = null;
     let pauseUntil = 0;
     let stuckMs = 0;
@@ -179,7 +174,6 @@ function TrailDog() {
       mode = m;
       const holding = m === "bite" || m === "carry";
       root.classList.toggle("carrying", holding);
-      root.classList.toggle("playing", m !== "trail");
       html.classList.toggle("dog-has-cursor", holding);
     };
 
@@ -190,12 +184,42 @@ function TrailDog() {
       pose = p;
     };
 
+    // Anywhere on screen, for running around with the bone (it's moving, not resting).
     const randomSpot = () => ({
-      x: rand(W / 2 + 24, window.innerWidth - W / 2 - 24),
+      x: rand(dogW / 2 + 24, html.clientWidth - dogW / 2 - 24),
       y: rand(H + 70, Math.max(H + 71, window.innerHeight - 20)),
     });
 
-    // Mouth position relative to the dog's bottom-centre.
+    // A place to rest that never covers text: an empty side margin, or the trail.
+    const restSpot = () => {
+      const page = document.querySelector(".page");
+      const r = page.getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(page).paddingLeft) || 0;
+      const leftRoom = r.left + pad; // margin left of the text column
+      const rightRoom = html.clientWidth - (r.right - pad);
+      const need = dogW + 40;
+      const sides = [];
+      if (leftRoom >= need) sides.push("left");
+      if (rightRoom >= need) sides.push("right");
+      const e = document.querySelector(".elevation").getBoundingClientRect();
+      const trailOnScreen = e.bottom > 0 && e.top < window.innerHeight;
+      if (sides.length && (!trailOnScreen || Math.random() < 0.7)) {
+        const side = sides[Math.floor(Math.random() * sides.length)];
+        const sx = side === "left"
+          ? rand(dogW / 2 + 16, leftRoom - dogW / 2 - 20)
+          : rand(r.right - pad + dogW / 2 + 20, html.clientWidth - dogW / 2 - 16);
+        return { x: sx, y: rand(H * S + 90, window.innerHeight - 14) };
+      }
+      return { u: rand(40, PROFILE_VIEW.w - 40) };
+    };
+
+    // Screen position of a spot (trail spots move with the page as you scroll).
+    const spotPos = (sp) => {
+      if (sp.u == null) return { x: sp.x, y: sp.y, tilt: 0 };
+      const p = trailAt(sp.u);
+      return p && { x: p.x, y: p.y + FOOT, tilt: p.slope };
+    };
+
     const mouthOffset = () => ({
       x: face * (MOUTH.x - W / 2) * S,
       y: -(H - MOUTH.y) * S,
@@ -215,7 +239,7 @@ function TrailDog() {
     };
 
     const clampToScreen = () => {
-      x = Math.min(Math.max(x, (W * S) / 2 + 4), window.innerWidth - (W * S) / 2 - 4);
+      x = Math.min(Math.max(x, dogW / 2 + 4), html.clientWidth - dogW / 2 - 4);
       y = Math.min(Math.max(y, H * S + 4), window.innerHeight - 6);
     };
 
@@ -228,49 +252,21 @@ function TrailDog() {
       fake.style.transform = `rotate(${face > 0 ? 12 : -12}deg)`;
     };
 
-    const tickTrail = (now, dt) => {
-      let p = trailAt(u);
-      if (!p) return "idle";
-      let walking = false;
-      if (!hovering && now >= rollingUntil) {
-        if (trailState === "walk") {
-          const dir = Math.sign(uTarget - u);
-          if (dir) face = dir;
-          const step = (WALK * dt) / p.pxPerUnit;
-          if (Math.abs(uTarget - u) <= step) {
-            u = uTarget;
-            trailState = Math.random() < 0.3 ? "nap" : "pause";
-            trailUntil = now + (trailState === "nap" ? rand(7000, 12000) : rand(1800, 4200));
-          } else {
-            u += dir * step;
-            walking = true;
-          }
-        } else if (now > trailUntil && !reduce) {
-          let next = u;
-          while (Math.abs(next - u) < 90) next = rand(30, PROFILE_VIEW.w - 30);
-          uTarget = next;
-          trailState = "walk";
-        }
-      }
-      p = trailAt(u);
-      x = p.x;
-      y = p.y + FOOT;
-      tilt = p.slope;
-      if (walking) return "walk";
-      if (trailState === "nap" && !hovering) return "asleep";
-      return "idle";
-    };
-
     const tick = (now) => {
       const dt = Math.min(now - prev, 50) / 1000;
       prev = now;
       const px = x;
       const py = y;
       let moving = false;
-      let trailPose = null;
 
-      if (mode === "trail") {
-        trailPose = tickTrail(now, dt);
+      if (mode === "nap" || mode === "rest") {
+        const p = spotPos(spot);
+        if (p) { x = p.x; y = p.y; tilt = p.tilt; }
+      } else if (mode === "leave") {
+        tilt = 0;
+        const p = spotPos(spot);
+        if (!p || goTo(p.x, p.y, SPEED, dt)) { setMode("rest"); restT = now; }
+        else moving = true;
       } else {
         tilt = 0;
         if (now >= rollingUntil) {
@@ -284,20 +280,13 @@ function TrailDog() {
               if (!pauseUntil) pauseUntil = now + 500; // stop and shake it
               if (now > pauseUntil) { waypoint = randomSpot(); pauseUntil = 0; }
             } else moving = true;
-          } else if (mode === "home") {
-            const p = trailAt(u);
-            if (!p || goTo(p.x, p.y + FOOT, SPEED, dt)) {
-              setMode("trail");
-              trailState = "pause";
-              trailUntil = now + 2500;
-            } else moving = true;
           } else if (mode === "bite" && now - biteT > 260) {
             waypoint = null;
             pauseUntil = 0;
             setMode("carry");
           }
         }
-        if (mode !== "home" && mode !== "trail") clampToScreen();
+        clampToScreen();
 
         // Chasing: bite when the mouth reaches the cursor (or we're pinned at an edge near it).
         if (mode === "chase" && cursor && now - chaseT > 1000) {
@@ -314,9 +303,9 @@ function TrailDog() {
       }
 
       if (now < rollingUntil) setPose("belly-up");
-      else if (trailPose) setPose(trailPose);
       else if (moving) setPose("run");
       else if (mode === "carry") setPose("shake");
+      else if (mode === "nap" || (mode === "rest" && now - restT > SIT_BEFORE_NAP)) setPose("asleep");
       else setPose("idle");
 
       place();
@@ -341,10 +330,16 @@ function TrailDog() {
       }
     };
 
-    // User fought back: drop the bone, woof, trot home to the trail.
+    const startChase = () => {
+      chaseT = performance.now();
+      setMode("chase");
+    };
+
+    // User fought back: drop the bone, woof, go rest somewhere off the text.
     const release = () => {
       if (mode !== "carry" && mode !== "bite") return;
-      setMode("home");
+      spot = restSpot();
+      setMode("leave");
       woof();
     };
 
@@ -352,7 +347,7 @@ function TrailDog() {
       const now = performance.now();
       if (now < rollingUntil || mode === "carry" || mode === "bite") return;
       rollingUntil = now + ROLL_MS;
-      if (mode === "trail") { trailState = "pause"; trailUntil = now + ROLL_MS + 2000; }
+      if (mode === "rest") restT = now + ROLL_MS; // sit up for a bit afterwards
       if (reduce) return;
       roller.animate(
         [
@@ -367,17 +362,16 @@ function TrailDog() {
       );
     };
 
-    // On the dog: click = woof (+ start playing, mouse only); double click = roll over.
+    // On the dog: click = woof (and play again if resting); double click = roll over.
     const onDogClick = (e) => {
       clearTimeout(clickTimer);
       if (e.detail >= 2) return rollOver();
       clickTimer = setTimeout(() => {
-        if (mode !== "trail") return;
+        if (mode === "leave") return; // that click already freed the cursor
         woof();
-        if (!reduce && pointerKind === "mouse") {
+        if (!reduce && (mode === "rest" || mode === "nap")) {
           cursor = { x: e.clientX, y: e.clientY };
-          chaseT = performance.now();
-          setMode("chase");
+          startChase();
         }
       }, 240);
     };
@@ -392,25 +386,19 @@ function TrailDog() {
         if (moved > 40) release();
       }
       cursor = next;
+      if (mode === "nap" && !reduce) startChase(); // first visit: wake on movement
     };
 
-    const onDown = (e) => {
-      pointerKind = e.pointerType === "touch" ? "touch" : "mouse";
+    const onDown = () => {
       if (mode === "carry" || mode === "bite") release();
     };
-
     const onOtherInput = () => release();
-    const onEnter = () => { hovering = true; };
-    const onLeave = () => { hovering = false; };
 
     root.addEventListener("click", onDogClick);
-    root.addEventListener("pointerenter", onEnter);
-    root.addEventListener("pointerleave", onLeave);
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
     window.addEventListener("keydown", onOtherInput);
     window.addEventListener("wheel", onOtherInput, { passive: true });
-    if (reduce) { trailState = "nap"; trailUntil = Infinity; }
     raf = requestAnimationFrame(tick);
 
     return () => {
@@ -419,8 +407,6 @@ function TrailDog() {
       clearTimeout(clickTimer);
       html.classList.remove("dog-has-cursor");
       root.removeEventListener("click", onDogClick);
-      root.removeEventListener("pointerenter", onEnter);
-      root.removeEventListener("pointerleave", onLeave);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("keydown", onOtherInput);
@@ -429,7 +415,7 @@ function TrailDog() {
   }, []);
 
   return (
-    <div className="dog" ref={rootRef} aria-hidden="true" title="click to play · double-click: roll over">
+    <div className="dog" ref={rootRef} aria-hidden="true" title="click: woof · double-click: roll over">
       <FakeCursor innerRef={cursorRef} />
       <div className="dog-roll" ref={rollRef}>
         <div ref={svgRef}>
