@@ -1,4 +1,5 @@
 // Decorative trail graphics: topo contours and an elevation profile.
+import { PROFILE_POINTS } from "./trailPath";
 
 const BLOB =
   "M0,-1 C0.55,-1.05 1.05,-0.6 0.98,0.02 C0.92,0.62 0.45,1.02 -0.05,0.97 C-0.6,0.92 -1.02,0.5 -0.97,-0.06 C-0.93,-0.6 -0.5,-0.96 0,-1 Z";
@@ -19,9 +20,7 @@ export function Contours() {
   );
 }
 
-// A made-up ridge line: climbs, dips, summits, descends.
-const PROFILE =
-  "M0 74 L36 66 L64 70 L102 52 L130 57 L168 36 L196 42 L228 24 L252 30 L286 12 L318 26 L344 19 L380 42 L410 36 L452 54 L494 47 L540 63 L600 58";
+const PROFILE = "M" + PROFILE_POINTS.map(([x, y]) => `${x} ${y}`).join(" L");
 
 export function Elevation() {
   return (
