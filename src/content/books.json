@@ -1,0 +1,10 @@
+[
+  { "title": "Meditations", "author": "Marcus Aurelius", "cover": "/books/meditations.jpg" },
+  { "title": "Can't Hurt Me", "author": "David Goggins", "cover": "/books/cant-hurt-me.jpg" },
+  { "title": "Shoe Dog", "author": "Phil Knight", "cover": "/books/shoe-dog.jpg" },
+  { "title": "Dune", "author": "Frank Herbert", "cover": "/books/dune.jpg" },
+  { "title": "Steve Jobs", "author": "Walter Isaacson", "cover": "/books/steve-jobs.jpg" },
+  { "title": "The Metamorphosis", "author": "Franz Kafka", "cover": "/books/metamorphosis.jpg" },
+  { "title": "Kitchen Confidential", "author": "Anthony Bourdain", "cover": "/books/kitchen-confidential.jpg" },
+  { "title": "The Subtle Art of Not Giving a F*ck", "author": "Mark Manson", "cover": "/books/subtle-art.jpg" }
+]

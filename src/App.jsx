@@ -1,10 +1,17 @@
-import { links, experience, projects, also, CONTACT_EMAIL } from "./data";
+// Layout only. All the words and links live in src/content/*.json.
+import profile from "./content/profile.json";
+import experience from "./content/experience.json";
+import projects from "./content/projects.json";
+import education from "./content/education.json";
+import certs from "./content/certs.json";
+import also from "./content/also.json";
 import { Contours, Elevation } from "./Trail";
 import Shelf from "./Shelf";
 import { FlashSheet, Emblem } from "./Flash";
 import Dog from "./Dog";
 
 const ext = { target: "_blank", rel: "noopener noreferrer" };
+const { links, email } = profile;
 
 function Section({ label, children }) {
   return (
@@ -15,6 +22,14 @@ function Section({ label, children }) {
   );
 }
 
+// Plain text where [label](https://url) becomes a link.
+function Rich({ text }) {
+  return text.split(/(\[[^\]]+\]\([^)\s]+\))/).map((part, i) => {
+    const m = part.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
+    return m ? <a key={i} href={m[2]} {...ext}>{m[1]}</a> : part;
+  });
+}
+
 export default function App() {
   return (
     <div className="site">
@@ -23,22 +38,18 @@ export default function App() {
         <FlashSheet />
         <header className="intro">
           <Contours />
-          <p className="kicker mono">Bengaluru · 12.97° N, 77.59° E</p>
-          <h1>Ashmit Jagtap</h1>
-          <p className="lede">
-            Software engineer. I build the quiet parts — payments, pipelines, and
-            the systems that keep them running. Off the keyboard, I&rsquo;m out on
-            the trails.
-          </p>
+          <p className="kicker mono">{profile.kicker}</p>
+          <h1>{profile.name}</h1>
+          <p className="lede"><Rich text={profile.lede} /></p>
           <Elevation />
           <nav className="links">
-            <a href={links.resume} {...ext}>Resume</a>
-            <a href={links.github} {...ext}>GitHub</a>
-            <a href={links.linkedin} {...ext}>LinkedIn</a>
-            <a href={`mailto:${CONTACT_EMAIL}`}>Email</a>
+            {links.resume && <a href={links.resume} {...ext}>Resume</a>}
+            {links.github && <a href={links.github} {...ext}>GitHub</a>}
+            {links.linkedin && <a href={links.linkedin} {...ext}>LinkedIn</a>}
+            <a href={`mailto:${email}`}>Email</a>
           </nav>
         </header>
-  
+
         <Section label="Work">
           {experience.map((job) => (
             <article className="entry" key={job.org}>
@@ -51,13 +62,13 @@ export default function App() {
               </div>
               <ul>
                 {job.points.map((p) => (
-                  <li key={p}>{p}</li>
+                  <li key={p}><Rich text={p} /></li>
                 ))}
               </ul>
             </article>
           ))}
         </Section>
-  
+
         <Section label="Projects">
           {projects.map((p) => (
             <article className="entry" key={p.name}>
@@ -65,7 +76,7 @@ export default function App() {
                 <h3>{p.name}</h3>
                 <span className="muted mono">{p.stack}</span>
               </div>
-              <p>{p.blurb}</p>
+              <p><Rich text={p.blurb} /></p>
               <p className="proj-links mono">
                 {p.code && <a href={p.code} {...ext}>Code</a>}
                 {p.live && <a href={p.live} {...ext}>Live</a>}
@@ -73,38 +84,64 @@ export default function App() {
             </article>
           ))}
         </Section>
-  
+
+        {education.length > 0 && (
+          <Section label="Education">
+            {education.map((e) => (
+              <article className="entry" key={e.school + e.degree}>
+                <div className="entry-head">
+                  <h3>
+                    {e.url ? <a href={e.url} {...ext}>{e.school}</a> : e.school}{" "}
+                    <span className="muted">— {e.degree}</span>
+                  </h3>
+                  <span className="muted mono">{e.period}</span>
+                </div>
+                {e.note && <p><Rich text={e.note} /></p>}
+              </article>
+            ))}
+          </Section>
+        )}
+
+        {certs.length > 0 && (
+          <Section label="Certs">
+            <ul className="plain">
+              {certs.map((c) => (
+                <li className="cert" key={c.name}>
+                  {c.url ? <a href={c.url} {...ext}>{c.name}</a> : c.name}
+                  {c.period && <span className="muted mono">{c.period}</span>}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
         <Section label="Also">
           <ul className="plain">
             {also.map((a) => (
-              <li key={a}>{a}</li>
+              <li key={a}><Rich text={a} /></li>
             ))}
-            <li>
-              Off-screen: trail running and sports. If it&rsquo;s not on{" "}
-              <a href={links.strava} {...ext}>Strava</a>, it didn&rsquo;t happen.
-            </li>
           </ul>
         </Section>
-  
+
         <Section label="Shelf">
           <Shelf />
         </Section>
-  
+
         <Section label="Contact">
           <div id="contact">
-            <p className="muted">Write to me. I read everything.</p>
-            <a className="email" href={`mailto:${CONTACT_EMAIL}`}>
-              {CONTACT_EMAIL} <span className="arrow">→</span>
+            <p className="muted">{profile.contactNote}</p>
+            <a className="email" href={`mailto:${email}`}>
+              {email} <span className="arrow">→</span>
             </a>
           </div>
         </Section>
-  
+
         <Emblem />
-  
+
         <footer className="footer">
           <blockquote>
-            “Death smiles at us all; all a man can do is smile back.”
-            <cite>— Maximus, Gladiator</cite>
+            “{profile.quote.text}”
+            <cite>— {profile.quote.by}</cite>
           </blockquote>
           <span className="muted mono">© {new Date().getFullYear()}</span>
         </footer>

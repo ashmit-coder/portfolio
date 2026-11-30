@@ -1,0 +1,22 @@
+[
+  {
+    "name": "CollabLab",
+    "stack": "TypeScript · Socket.io · Redis · PostgreSQL",
+    "blurb": "A real-time collaborative whiteboard.",
+    "code": "https://github.com/ashmit-coder/CollabLab",
+    "live": "https://collab-lab-rho.vercel.app"
+  },
+  {
+    "name": "ToneCraft",
+    "stack": "NLP · Amazon Polly · Solidity",
+    "blurb": "Written work turned into narrated audiobooks, sold as NFTs.",
+    "code": "https://github.com/ashmit-coder/ToneCraft_final",
+    "live": "https://tone-craft-frontend.vercel.app"
+  },
+  {
+    "name": "Interview.io",
+    "stack": "Next.js · Flask · WebRTC",
+    "blurb": "AI interviews with tailored questions, live video and transcription.",
+    "code": "https://github.com/ashmit-coder/Interview.io"
+  }
+]

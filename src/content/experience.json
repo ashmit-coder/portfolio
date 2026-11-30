@@ -1,0 +1,40 @@
+[
+  {
+    "org": "Even Healthcare",
+    "url": "https://www.linkedin.com/company/even-healthcare/",
+    "role": "Software Engineer",
+    "period": "2025 — now",
+    "points": [
+      "Lead finance integrations, including payouts for visiting consultant doctors.",
+      "Own the reliability of the company-wide invoicing pipeline.",
+      "Built a service that replicates Firestore into typed PostgreSQL tables.",
+      "Moved company email from Mailgun to Amazon SES behind a vendor-agnostic layer."
+    ]
+  },
+  {
+    "org": "GoQuant",
+    "url": "https://www.linkedin.com/company/goquant/",
+    "role": "Backend Intern",
+    "period": "2025",
+    "points": [
+      "Worked on a low-latency C++ order execution system for crypto exchanges."
+    ]
+  },
+  {
+    "org": "Google Summer of Code · AsyncAPI",
+    "url": "https://summerofcode.withgoogle.com/archive/2024/projects/ss5N4XGF",
+    "role": "Open Source Contributor",
+    "period": "2024",
+    "points": [
+      "Led development of the AsyncAPI Conf on Tour 2024 website."
+    ]
+  },
+  {
+    "org": "Moneyhealth.ai",
+    "role": "Backend Intern",
+    "period": "2024",
+    "points": [
+      "Built the backend for Artha, a personal finance chatbot."
+    ]
+  }
+]

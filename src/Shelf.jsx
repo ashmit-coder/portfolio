@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { books } from "./data";
+import books from "./content/books.json";
 
 export default function Shelf() {
   const track = useRef(null);
